@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetDevOps PRO — Operations</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark noc-navbar shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/">
+                <i class="bi bi-diagram-3-fill text-primary"></i>
+                <span>NetDevOps PRO</span>
+</a>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav ms-auto gap-1">
+                    <li class="nav-item"><a class="nav-link" href="/"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/troubleshoot"><i class="bi bi-shield-exclamation me-1"></i>Troubleshooter</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="/operations"><i class="bi bi-terminal me-1"></i>Operations</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="mb-4">
+            <h1 class="h2 fw-bold mb-1">Data Plane Operations &amp; Audit Logs</h1>
+            <p class="text-muted mb-0 small">Run end-to-end fabric ping reachability probes and audit persisted SQLite network events</p>
+        </div>
+
+        <!-- Top Row: Controls & Logs -->
+        <div class="row g-4 mb-4">
+            <!-- Data Plane Ping Controls Card -->
+            <div class="col-lg-5">
+                <div class="noc-card h-100 overflow-hidden">
+                    <div class="card-header bg-primary text-white fw-bold px-4 py-3">
+                        <i class="bi bi-broadcast me-2"></i>Data Plane Ping Validation
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Source Node</label>
+                            <select id="pingSource" class="form-select font-mono">
+                                <option value="" disabled selected>Loading nodes...</option>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Target IP Address</label>
+                            <input type="text" id="pingTarget" class="form-control font-mono" value="10.0.12.2">
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mb-4">
+                            <button type="button" class="btn btn-outline-secondary btn-sm preset-chip" onclick="setTarget('10.0.11.1')">10.0.11.1 (spine-1)</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm preset-chip" onclick="setTarget('10.0.12.2')">10.0.12.2 (leaf-2)</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm preset-chip" onclick="setTarget('10.0.13.2')">10.0.13.2 (leaf-3)</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm preset-chip" onclick="setTarget('10.0.21.2')">10.0.21.2 (leaf-1)</button>
+                        </div>
+                        <button class="btn btn-primary w-100 fw-semibold" onclick="runPingTest()">
+                            <i class="bi bi-play-fill me-1"></i>Execute Ping Probe (3 Packets)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Automated Event Logs Card -->
+            <div class="col-lg-7">
+                <div class="noc-card h-100 overflow-hidden">
+                    <div class="card-header bg-dark text-white px-4 py-3 d-flex justify-content-between align-items-center fw-bold">
+                        <span><i class="bi bi-journal-text me-2"></i>Event Audit Trail <span class="badge bg-secondary ms-2" id="log-count">0</span></span>
+                        <button class="btn btn-sm btn-outline-light" onclick="fetchLogs()">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive" style="height: 280px; overflow-y: auto;">
+                            <table class="table table-hover align-middle mb-0 small">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>Node</th>
+                                        <th>Event Type</th>
+                                        <th>Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Row: Terminal Console -->
+        <div class="noc-card overflow-hidden">
+            <div class="card-header bg-dark text-white-50 font-mono px-4 py-2 d-flex justify-content-between align-items-center">
+                <small><i class="bi bi-terminal-fill text-info me-2"></i>DATA PLANE PROBE OUTPUT</small>
+                <span class="badge bg-secondary" id="probe-badge">IDLE</span>
+            </div>
+            <div class="card-body terminal-box p-0">
+                <pre id="pingResult" class="p-4 mb-0" style="height: 300px; overflow-y: auto; font-size: 0.9rem; color: #34d399;">Ready to run ping test...</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function setTarget(ip) {
+            document.getElementById('pingTarget').value = ip;
+        }
+
+        function eventBadge(type) {
+            if (type === 'PING_TEST') return '<span class="badge bg-success">PING_TEST</span>';
+            if (type === 'FAULT_INJECTED') return '<span class="badge bg-danger">FAULT_INJECTED</span>';
+            if (type === 'NETWORK_HEALED') return '<span class="badge bg-info text-dark">NETWORK_HEALED</span>';
+            if (type === 'PING_ERROR') return '<span class="badge bg-warning text-dark">PING_ERROR</span>';
+            return `<span class="badge bg-secondary">${type}</span>`;
+        }
+
+        async function runPingTest() {
+            const source = document.getElementById('pingSource').value;
+            const target = document.getElementById('pingTarget').value;
+            const resBox = document.getElementById('pingResult');
+            const badge = document.getElementById('probe-badge');
+
+            badge.className = 'badge bg-warning text-dark';
+            badge.textContent = 'RUNNING';
+            resBox.style.color = '#94a3b8';
+            resBox.innerText = `Executing ping -c 3 ${target} from clab-netdevops-pro-${source}...`;
+
+            const response = await fetch('/api/ping', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source, target })
+            });
+            const data = await response.json();
+            if (data.success) {
+                badge.className = 'badge bg-success';
+                badge.textContent = 'PASS';
+                resBox.style.color = '#34d399';
+            } else {
+                badge.className = 'badge bg-danger';
+                badge.textContent = 'FAIL';
+                resBox.style.color = '#f87171';
+            }
+            resBox.innerText = data.output;
+            fetchLogs();
+        }
+
+        async function fetchLogs() {
+            const tbody = document.getElementById('logTableBody');
+            const response = await fetch('/api/logs');
+            const logs = await response.json();
+
+            document.getElementById('log-count').textContent = logs.length;
+            tbody.innerHTML = '';
+            if (logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">No logged events found.</td></tr>';
+                return;
+            }
+
+            logs.forEach(log => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="font-mono text-muted text-nowrap">${log.timestamp}</td>
+                        <td><span class="badge bg-dark font-mono">${log.node}</span></td>
+                        <td>${eventBadge(log.event_type)}</td>
+                        <td>${log.details}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function fetchNodes() {
+            const select = document.getElementById('pingSource');
+            try {
+                const response = await fetch('/api/nodes');
+                const nodes = await response.json();
+                select.innerHTML = '';
+                if (nodes.length === 0) {
+                    select.innerHTML = '<option disabled>No active nodes found</option>';
+                    return;
+                }
+                nodes.forEach(node => {
+                    select.innerHTML += `<option value="${node}">${node}</option>`;
+                });
+            } catch (error) {
+                select.innerHTML = '<option disabled>Error connecting to backend</option>';
+            }
+        }
+
+        window.onload = () => {
+            fetchLogs();
+            fetchNodes();
+        };
+    </script>
+</body>
+
+</html>

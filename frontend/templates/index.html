@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetDevOps PRO — Fabric Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark noc-navbar shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/">
+                <i class="bi bi-diagram-3-fill text-primary"></i>
+                <span>NetDevOps PRO</span>
+</a>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav ms-auto gap-1">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/troubleshoot"><i class="bi bi-shield-exclamation me-1"></i>Troubleshooter</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/operations"><i class="bi bi-terminal me-1"></i>Operations</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <!-- Header Bar -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h1 class="h2 fw-bold mb-1">Spine-Leaf Fabric Telemetry</h1>
+                <p class="text-muted mb-0 small">Real-time OSPFv2 Area 0 adjacency &amp; Clos topology monitor across FRRouting 10.5.4</p>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="autoRefreshToggle">
+                    <label class="form-check-label small fw-medium text-muted" for="autoRefreshToggle">Auto-refresh (5s)</label>
+                </div>
+                <span class="text-muted small font-mono" id="last-updated">Synced: --</span>
+                <button class="btn btn-primary btn-sm px-3 fw-semibold" onclick="refreshAll()">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                </button>
+            </div>
+        </div>
+
+        <!-- KPI Summary Ribbon -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="noc-card kpi-card p-3 h-100">
+                    <div class="text-muted small fw-semibold text-uppercase mb-1">Nodes Online</div>
+                    <div class="kpi-value" id="kpi-nodes">-- / 5</div>
+                    <div class="small text-muted mt-1">2 Spines &middot; 3 Leaves</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="noc-card kpi-card p-3 h-100" style="border-top-color: #10b981;">
+                    <div class="text-muted small fw-semibold text-uppercase mb-1">Full OSPF Adjacencies</div>
+                    <div class="kpi-value" id="kpi-adjacencies">-- / 12</div>
+                    <div class="small text-muted mt-1">Area 0.0.0.0</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="noc-card kpi-card p-3 h-100" style="border-top-color: #6366f1;">
+                    <div class="text-muted small fw-semibold text-uppercase mb-1">Healthy Fabric Links</div>
+                    <div class="kpi-value" id="kpi-links">-- / 6</div>
+                    <div class="small text-muted mt-1">ECMP Point-to-Point</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="noc-card kpi-card p-3 h-100" id="kpi-status-card" style="border-top-color: #0ea5e9;">
+                    <div class="text-muted small fw-semibold text-uppercase mb-1">Fabric Health</div>
+                    <div class="kpi-value d-flex align-items-center" id="kpi-status">Scanning...</div>
+                    <div class="small mt-1"><a href="/troubleshoot" class="text-decoration-none">Open Troubleshooter &rarr;</a></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Spine-Leaf SVG Topology Map -->
+        <div class="noc-card mb-4 overflow-hidden">
+            <div class="card-header bg-white border-bottom px-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-bold"><i class="bi bi-bezier2 text-primary me-2"></i>Live Clos Topology Map</span>
+                <div class="d-flex align-items-center gap-3 small">
+                    <span><span class="status-dot healthy"></span>OSPF Full</span>
+                    <span><span class="status-dot degraded"></span>Degraded (Timer/Passive)</span>
+                    <span><span class="status-dot critical"></span>Link Down</span>
+                </div>
+            </div>
+            <div class="p-3 topology-canvas">
+                <svg id="topology-svg" viewBox="0 0 860 280" class="w-100" style="max-height: 270px;" aria-label="Spine-Leaf Topology Diagram">
+                    <text x="430" y="140" text-anchor="middle" fill="#64748b" font-size="14">Loading topology state...</text>
+                </svg>
+            </div>
+        </div>
+
+        <!-- Node Telemetry Cards -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h5 fw-bold mb-0"><i class="bi bi-hdd-stack me-2 text-primary"></i>Router OSPF Adjacencies</h2>
+        </div>
+        <div id="fabric-grid" class="row g-4">
+            <!-- Router cards injected by JS -->
+        </div>
+    </div>
+
+    <script>
+        let autoRefreshTimer = null;
+
+        function getOspfBadgeClass(stateStr) {
+            const s = (stateStr || '').toLowerCase();
+            if (s.startsWith('full')) return 'bg-success';
+            if (s.includes('2-way') || s.includes('exstart') || s.includes('exchange') || s.includes('loading') || s.includes('init')) {
+                return 'bg-warning text-dark';
+            }
+            return 'bg-danger';
+        }
+
+        function sortNodes(entries) {
+            return entries.sort(([a], [b]) => {
+                const ra = a.startsWith('spine') ? 0 : 1;
+                const rb = b.startsWith('spine') ? 0 : 1;
+                if (ra !== rb) return ra - rb;
+                return a.localeCompare(b);
+            });
+        }
+
+        function renderTopologySvg(topo) {
+            const svg = document.getElementById('topology-svg');
+            const positions = {
+                'spine-1': { x: 260, y: 55 },
+                'spine-2': { x: 600, y: 55 },
+                'leaf-1': { x: 150, y: 220 },
+                'leaf-2': { x: 430, y: 220 },
+                'leaf-3': { x: 710, y: 220 }
+            };
+
+            const nodeMap = {};
+            (topo.nodes || []).forEach(n => { nodeMap[n.name] = n; });
+
+            let html = '';
+
+            // Draw links first
+            (topo.links || []).forEach(link => {
+                const p1 = positions[link.src];
+                const p2 = positions[link.dst];
+                if (!p1 || !p2) return;
+                const cls = link.status === 'healthy'
+                    ? 'topo-link-healthy'
+                    : (link.status === 'degraded' ? 'topo-link-degraded' : 'topo-link-down');
+                const mx = (p1.x + p2.x) / 2;
+                const my = (p1.y + p2.y) / 2;
+                html += `<line x1="${p1.x}" y1="${p1.y + 22}" x2="${p2.x}" y2="${p2.y - 22}" class="${cls}">
+                    <title>${link.src}:${link.src_intf} ↔ ${link.dst}:${link.dst_intf} (${link.subnet}) — ${link.reason}</title>
+                </line>`;
+                html += `<rect x="${mx - 42}" y="${my - 10}" width="84" height="18" rx="4" fill="#ffffff" stroke="#e2e8f0" />`;
+                html += `<text x="${mx}" y="${my + 3}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#334155">${link.subnet.replace('/24', '')}</text>`;
+            });
+
+            // Draw node boxes
+            Object.entries(positions).forEach(([name, pos]) => {
+                const info = nodeMap[name] || { health: 'critical', full_neighbors: 0, expected_neighbors: name.startsWith('spine') ? 3 : 2 };
+                const border = info.health === 'healthy' ? '#10b981' : (info.health === 'degraded' ? '#f59e0b' : '#ef4444');
+                const fill = info.role === 'spine' ? '#0f172a' : '#1e293b';
+                const badgeText = `${info.full_neighbors}/${info.expected_neighbors} Full`;
+
+                html += `
+                    <g class="topo-node-box" onclick="window.location.href='/node/${name}'">
+                        <rect x="${pos.x - 74}" y="${pos.y - 24}" width="148" height="48" rx="10" fill="${fill}" stroke="${border}" stroke-width="2.5" />
+                        <text x="${pos.x}" y="${pos.y - 3}" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">${name.toUpperCase()}</text>
+                        <text x="${pos.x}" y="${pos.y + 14}" text-anchor="middle" fill="${border}" font-family="JetBrains Mono, monospace" font-size="10.5">${badgeText}</text>
+                    </g>
+                `;
+            });
+
+            svg.innerHTML = html;
+        }
+
+        function updateKpis(summary) {
+            if (!summary) return;
+            document.getElementById('kpi-nodes').textContent = `${summary.nodes_online} / ${summary.nodes_total}`;
+            document.getElementById('kpi-adjacencies').textContent = `${summary.full_adjacencies} / ${summary.expected_adjacencies}`;
+            document.getElementById('kpi-links').textContent = `${summary.healthy_links} / ${summary.total_links}`;
+
+            const statusEl = document.getElementById('kpi-status');
+            const cardEl = document.getElementById('kpi-status-card');
+            if (summary.fabric_status === 'healthy') {
+                statusEl.innerHTML = `<span class="status-dot healthy"></span><span class="text-success">HEALTHY</span>`;
+                cardEl.style.borderTopColor = '#10b981';
+            } else if (summary.fabric_status === 'degraded') {
+                statusEl.innerHTML = `<span class="status-dot degraded"></span><span class="text-warning">DEGRADED</span>`;
+                cardEl.style.borderTopColor = '#f59e0b';
+            } else {
+                statusEl.innerHTML = `<span class="status-dot critical"></span><span class="text-danger">CRITICAL</span>`;
+                cardEl.style.borderTopColor = '#ef4444';
+            }
+        }
+
+        async function refreshAll() {
+            const grid = document.getElementById('fabric-grid');
+            if (!grid.children.length) {
+                grid.innerHTML = '<div class="col-12 text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>';
+            }
+
+            try {
+                const [stateRes, topoRes] = await Promise.all([
+                    fetch('/api/state'),
+                    fetch('/api/topology')
+                ]);
+                const data = await stateRes.json();
+                const topo = await topoRes.json();
+
+                updateKpis(topo.summary);
+                renderTopologySvg(topo);
+
+                const nodeHealthMap = {};
+                (topo.nodes || []).forEach(n => { nodeHealthMap[n.name] = n; });
+
+                grid.innerHTML = '';
+                const sorted = sortNodes(Object.entries(data));
+
+                for (const [node, info] of sorted) {
+                    const nodeMeta = nodeHealthMap[node] || {};
+                    const health = nodeMeta.health || 'healthy';
+                    const borderClass = health === 'healthy' ? 'border-success' : (health === 'degraded' ? 'border-warning' : 'border-danger');
+                    const roleBadge = node.startsWith('spine')
+                        ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">SPINE</span>'
+                        : '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">LEAF</span>';
+
+                    let neighborHtml = '';
+                    if (info.error) {
+                        neighborHtml = `<div class="alert alert-danger py-2 px-3 small mb-0">${info.error}</div>`;
+                    } else if (!info.neighbors || Object.keys(info.neighbors).length === 0) {
+                        neighborHtml = `<div class="text-danger small fw-medium py-2"><i class="bi bi-exclamation-triangle me-1"></i>No active OSPF neighbors found.</div>`;
+                    } else {
+                        for (const [neighborId, details] of Object.entries(info.neighbors)) {
+                            const entry = details[0] || {};
+                            const ospfState = entry.nbrState || 'Unknown';
+                            const iface = (entry.ifaceName || '').split(':')[0];
+                            const uptime = entry.upTime || '';
+                            const badgeCls = getOspfBadgeClass(ospfState);
+
+                            neighborHtml += `
+                                <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                                    <div>
+                                        <div class="font-mono fw-semibold small">${neighborId}</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;">
+                                            ${iface ? `<span class="font-mono">${iface}</span>` : ''}
+                                            ${uptime ? ` &middot; up ${uptime}` : ''}
+                                        </div>
+                                    </div>
+                                    <span class="badge ${badgeCls} rounded-pill">${ospfState}</span>
+                                </div>
+                            `;
+                        }
+                    }
+
+                    const card = `
+                        <div class="col-md-6 col-lg-4">
+                            <div class="noc-card noc-card-hover h-100 border-start border-4 ${borderClass}">
+                                <div class="card-header bg-white border-bottom px-3 py-3 d-flex justify-content-between align-items-center">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="status-dot ${health}"></span>
+                                        <span class="fw-bold text-uppercase">${node}</span>
+                                        ${roleBadge}
+                                    </div>
+                                    <a href="/node/${node}" class="btn btn-outline-primary btn-sm">
+                                        Inspect <i class="bi bi-chevron-right"></i>
+                                    </a>
+                                </div>
+                                <div class="card-body px-3 py-2">
+                                    ${neighborHtml}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    grid.innerHTML += card;
+                }
+
+                document.getElementById('last-updated').textContent = 'Synced: ' + new Date().toLocaleTimeString();
+            } catch (error) {
+                grid.innerHTML = `<div class="col-12"><div class="alert alert-danger">Error fetching fabric state: ${error}</div></div>`;
+            }
+        }
+
+        document.getElementById('autoRefreshToggle').addEventListener('change', function () {
+            if (this.checked) {
+                autoRefreshTimer = setInterval(refreshAll, 5000);
+            } else if (autoRefreshTimer) {
+                clearInterval(autoRefreshTimer);
+                autoRefreshTimer = null;
+            }
+        });
+
+        window.onload = refreshAll;
+    </script>
+</body>
+
+</html>

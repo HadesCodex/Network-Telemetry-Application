@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ node }} — Node Telemetry</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+    <style>
+        #console-output {
+            height: 380px;
+            overflow-y: auto;
+            font-size: 0.88rem;
+        }
+        .console-input-group .form-control:focus {
+            box-shadow: none;
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark noc-navbar shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/">
+                <i class="bi bi-diagram-3-fill text-primary"></i>
+                <span>NetDevOps PRO</span>
+</a>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav ms-auto gap-1">
+                    <li class="nav-item"><a class="nav-link" href="/"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/troubleshoot"><i class="bi bi-shield-exclamation me-1"></i>Troubleshooter</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/operations"><i class="bi bi-terminal me-1"></i>Operations</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <a href="/" class="btn btn-outline-secondary btn-sm mb-2"><i class="bi bi-arrow-left me-1"></i>Back to Dashboard</a>
+                <h1 class="h2 fw-bold mb-0">Node Telemetry: <span class="text-primary font-mono">{{ node }}</span></h1>
+            </div>
+            <span class="badge bg-dark font-mono px-3 py-2">Container: clab-netdevops-pro-{{ node|lower }}</span>
+        </div>
+
+        <!-- System Overview Ribbon -->
+        <div class="noc-card mb-4">
+            <div class="card-body d-flex flex-column flex-md-row justify-content-around align-items-center py-3">
+                <div class="text-center mb-3 mb-md-0">
+                    <div class="text-muted mb-1 text-uppercase fw-semibold" style="font-size: 0.78rem;">Management IP (eth0)</div>
+                    <div class="h5 mb-0 fw-bold font-mono">
+                        {% if 'eth0' in interfaces and interfaces['eth0'].get('ipAddresses') %}
+                        {{ interfaces['eth0']['ipAddresses'][0]['address'] }}
+                        {% else %}
+                        Unassigned
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="vr d-none d-md-block text-muted"></div>
+
+                <div class="text-center mb-3 mb-md-0">
+                    <div class="text-muted mb-1 text-uppercase fw-semibold" style="font-size: 0.78rem;">System MAC Address</div>
+                    <div class="h5 mb-0">
+                        <code class="text-primary bg-light px-2 py-1 rounded border">{{ interfaces.get('eth0', {}).get('hardwareAddress', 'N/A') }}</code>
+                    </div>
+                </div>
+
+                <div class="vr d-none d-md-block text-muted"></div>
+
+                <div class="text-center">
+                    <div class="text-muted mb-1 text-uppercase fw-semibold" style="font-size: 0.78rem;">Active OSPF Neighbors</div>
+                    <div class="h5 mb-0">
+                        {% if ospf_data and ospf_data.get('neighbors') %}
+                        <span class="badge bg-success fs-6">{{ ospf_data['neighbors']|length }}</span>
+                        {% else %}
+                        <span class="badge bg-danger fs-6">0</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ROW 1: Status Cards -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-6">
+                <div class="noc-card h-100 overflow-hidden">
+                    <div class="card-header bg-dark text-white text-uppercase fw-bold px-3 py-3">
+                        <i class="bi bi-ethernet me-2"></i>Interface Status
+                    </div>
+                    <div class="card-body p-0">
+                        <ul class="list-group list-group-flush">
+                            {% for intf, details in interfaces.items() %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span class="font-mono fw-semibold">{{ intf }}</span>
+                                {% if details.get('operationalStatus', '')|lower == 'up' %}
+                                <span class="badge bg-success rounded-pill">UP</span>
+                                {% else %}
+                                <span class="badge bg-danger rounded-pill">DOWN</span>
+                                {% endif %}
+                            </li>
+                            {% else %}
+                            <li class="list-group-item text-center text-muted py-4">No interface telemetry available.</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="noc-card h-100 overflow-hidden">
+                    <div class="card-header bg-dark text-white text-uppercase fw-bold px-3 py-3">
+                        <i class="bi bi-diagram-2 me-2"></i>OSPF Adjacencies
+                    </div>
+                    <div class="card-body p-0">
+                        {% if ospf_data and ospf_data.get('neighbors') %}
+                        <ul class="list-group list-group-flush">
+                            {% for nbr_id, nbr_details in ospf_data['neighbors'].items() %}
+                            {% set nbr_state = nbr_details[0].nbrState if nbr_details else 'Unknown' %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="font-mono fw-semibold">{{ nbr_id }}</span>
+                                    {% if nbr_details and nbr_details[0].get('ifaceName') %}
+                                    <div class="text-muted font-mono" style="font-size: 0.75rem;">{{ nbr_details[0].ifaceName }}</div>
+                                    {% endif %}
+                                </div>
+                                <span class="badge {{ 'bg-success' if nbr_state.startswith('Full') else 'bg-warning text-dark' }} rounded-pill">
+                                    {{ nbr_state }}
+                                </span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <div class="p-4 text-center text-muted">
+                            <p class="mb-0">No active OSPF neighbors found.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ROW 2: Detailed Interface Configuration -->
+        <div class="noc-card mb-4 overflow-hidden">
+            <div class="card-header bg-dark text-white text-uppercase fw-bold px-3 py-3">
+                <i class="bi bi-table me-2"></i>Hardware &amp; IP Configuration
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Port</th>
+                            <th>IPv4 Address</th>
+                            <th>MTU</th>
+                            <th>MAC Address</th>
+                            <th>Link Speed</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for intf, details in interfaces.items() %}
+                        <tr>
+                            <td class="font-mono fw-bold">{{ intf }}</td>
+                            <td class="font-mono">
+                                {% if details.get('ipAddresses') %}
+                                {% for ip in details.ipAddresses %}
+                                {% if ':' not in ip.address %}
+                                <div>{{ ip.address }}</div>
+                                {% endif %}
+                                {% endfor %}
+                                {% else %}
+                                <span class="text-muted">Unassigned</span>
+                                {% endif %}
+                            </td>
+                            <td class="font-mono">{{ details.get('mtu', 'N/A') }}</td>
+                            <td><code class="text-dark">{{ details.get('hardwareAddress', 'N/A') }}</code></td>
+                            <td>
+                                {% if details.get('speed') == 0 %}
+                                <span class="badge bg-light text-dark border">Virtual</span>
+                                {% else %}
+                                <span class="font-mono">{{ details.get('speed', 'N/A') }} Mbps</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ROW 3: Interactive Web Console -->
+        <div class="noc-card overflow-hidden">
+            <div class="card-header bg-dark text-white px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="text-uppercase fw-bold"><i class="bi bi-terminal-fill text-info me-2"></i>Live Router Console</span>
+                <span class="badge bg-success">FRR vtysh Connected</span>
+            </div>
+            <div class="bg-light border-bottom px-3 py-2 d-flex flex-wrap align-items-center gap-2">
+                <span class="small fw-semibold text-muted me-1">Quick Commands:</span>
+                <button type="button" class="btn btn-outline-dark btn-sm preset-chip" onclick="runPreset('show ip ospf neighbor')">show ip ospf neighbor</button>
+                <button type="button" class="btn btn-outline-dark btn-sm preset-chip" onclick="runPreset('show ip route ospf')">show ip route ospf</button>
+                <button type="button" class="btn btn-outline-dark btn-sm preset-chip" onclick="runPreset('show ip ospf interface')">show ip ospf interface</button>
+                <button type="button" class="btn btn-outline-dark btn-sm preset-chip" onclick="runPreset('show interface brief')">show interface brief</button>
+                <button type="button" class="btn btn-outline-dark btn-sm preset-chip" onclick="runPreset('show running-config')">show running-config</button>
+            </div>
+            <div class="card-body terminal-box p-3" id="console-output">
+                <div class="text-secondary">NetDevOps PRO Interactive Shell</div>
+                <div class="text-secondary">Connected to FRRouting daemon on {{ node }}.</div>
+                <br>
+            </div>
+            <div class="card-footer p-0 border-0 terminal-box">
+                <form id="console-form" class="d-flex console-input-group border-top border-secondary">
+                    <span class="input-group-text terminal-box text-info border-0 rounded-0 fw-bold">{{ node|lower }}#</span>
+                    <input type="text" id="console-input"
+                        class="form-control terminal-box text-light border-0 rounded-0 shadow-none" autocomplete="off"
+                        placeholder="Enter vtysh command (e.g., 'show ip route')">
+                    <button type="submit" class="btn btn-primary rounded-0 px-4 fw-semibold">Run</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const consoleForm = document.getElementById('console-form');
+        const consoleInput = document.getElementById('console-input');
+        const consoleOutput = document.getElementById('console-output');
+        const promptLabel = document.querySelector('.input-group-text');
+        const nodeName = "{{ node|lower }}";
+
+        let currentMode = "";
+        let commandChain = [];
+
+        function runPreset(cmd) {
+            consoleInput.value = cmd;
+            consoleForm.dispatchEvent(new Event('submit'));
+        }
+
+        consoleForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            let rawCmd = consoleInput.value.trim();
+            if (!rawCmd) return;
+
+            consoleOutput.innerHTML += `<div><span class="text-info fw-bold">${nodeName}${currentMode}#</span> ${rawCmd}</div>`;
+            consoleInput.value = '';
+            consoleOutput.scrollTop = consoleOutput.scrollHeight;
+
+            if (rawCmd === "configure terminal" || rawCmd === "conf t") {
+                currentMode = "(config)";
+                promptLabel.textContent = `${nodeName}${currentMode}#`;
+                commandChain = ["configure terminal"];
+                return;
+            } else if (rawCmd.startsWith("interface ") || rawCmd.startsWith("router ospf")) {
+                currentMode = rawCmd.startsWith("interface") ? "(config-if)" : "(config-router)";
+                promptLabel.textContent = `${nodeName}${currentMode}#`;
+                commandChain.push(rawCmd);
+                return;
+            } else if (rawCmd === "exit") {
+                commandChain.pop();
+                if (commandChain.length === 0) currentMode = "";
+                else if (commandChain.length === 1) currentMode = "(config)";
+                promptLabel.textContent = `${nodeName}${currentMode}#`;
+                return;
+            } else if (rawCmd === "end") {
+                currentMode = "";
+                promptLabel.textContent = `${nodeName}#`;
+                commandChain = [];
+                return;
+            }
+
+            let fullCommand = [...commandChain, rawCmd].join('\n');
+            try {
+                const response = await fetch(`/api/cli/${nodeName}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ command: fullCommand })
+                });
+                const data = await response.json();
+                if (data.output) {
+                    consoleOutput.innerHTML += `<div class="text-light mt-1 mb-2" style="white-space: pre-wrap;">${data.output}</div>`;
+                } else if (data.error) {
+                    consoleOutput.innerHTML += `<div class="text-danger mt-1 mb-2">Error: ${data.error}</div>`;
+                }
+            } catch (err) {
+                consoleOutput.innerHTML += `<div class="text-danger mt-1 mb-2">Connection failed.</div>`;
+            }
+
+            consoleOutput.scrollTop = consoleOutput.scrollHeight;
+        });
+    </script>
+</body>
+
+</html>
