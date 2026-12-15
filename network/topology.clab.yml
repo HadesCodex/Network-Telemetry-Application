@@ -1,0 +1,37 @@
+name: netdevops-pro
+
+topology:
+  nodes:
+    spine-1:
+      kind: linux
+      image: quay.io/frrouting/frr:10.5.4
+      binds:
+        - ./daemons:/etc/frr/daemons
+    spine-2:
+      kind: linux
+      image: quay.io/frrouting/frr:10.5.4
+      binds:
+        - ./daemons:/etc/frr/daemons
+    leaf-1:
+      kind: linux
+      image: quay.io/frrouting/frr:10.5.4
+      binds:
+        - ./daemons:/etc/frr/daemons
+    leaf-2:
+      kind: linux
+      image: quay.io/frrouting/frr:10.5.4
+      binds:
+        - ./daemons:/etc/frr/daemons
+    leaf-3:
+      kind: linux
+      image: quay.io/frrouting/frr:10.5.4
+      binds:
+        - ./daemons:/etc/frr/daemons
+
+  links:
+    - endpoints: ["spine-1:eth1", "leaf-1:eth1"]
+    - endpoints: ["spine-1:eth2", "leaf-2:eth1"]
+    - endpoints: ["spine-1:eth3", "leaf-3:eth1"]
+    - endpoints: ["spine-2:eth1", "leaf-1:eth2"]
+    - endpoints: ["spine-2:eth2", "leaf-2:eth2"]
+    - endpoints: ["spine-2:eth3", "leaf-3:eth2"]
